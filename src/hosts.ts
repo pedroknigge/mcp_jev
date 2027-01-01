@@ -9,11 +9,14 @@ export const HOST_IDS = [
   "codex",
   "grok",
   "antigravity",
+  "fx",
 ] as const;
 
 export type HostId = (typeof HOST_IDS)[number];
 
 export type HostFormat = "json" | "toml";
+
+export type HostJsonStyle = "generic" | "fx";
 
 export type HostSpec = {
   id: HostId;
@@ -21,6 +24,7 @@ export type HostSpec = {
   format: HostFormat;
   paths: (homeDir: string) => string[];
   jsonRoot?: "mcpServers";
+  jsonStyle?: HostJsonStyle;
   tomlTable?: string;
 };
 
@@ -40,6 +44,12 @@ export type HostDetection = {
   registered: boolean;
   paths_checked: string[];
   matched_path?: string;
+};
+
+export type HostWriteOptions = {
+  onlyIfPresent?: boolean;
+  /** User config dir (key + wrapper). Used for fx env; never the API key. */
+  configDir?: string;
 };
 
 const SPECS: HostSpec[] = [
@@ -88,6 +98,14 @@ const SPECS: HostSpec[] = [
     ],
     jsonRoot: "mcpServers",
   },
+  {
+    id: "fx",
+    title: "fx",
+    format: "json",
+    paths: (home) => [fxMcpPath(home)],
+    jsonRoot: "mcpServers",
+    jsonStyle: "fx",
+  },
 ];
 
 export function hostSpecs(): readonly HostSpec[] {
@@ -130,26 +148,53 @@ export function jsonSnippet(command: string): string {
   )}\n`;
 }
 
+/** Documented fx stdio form: type stdio, command array, non-secret env. */
+export function fxJsonSnippet(command: string, env: Record<string, string>): string {
+  return `${JSON.stringify(
+    {
+      mcpServers: {
+        mcp_jev: fxServerEntry(command, env),
+      },
+    },
+    null,
+    2,
+  )}\n`;
+}
+
 export function tomlSnippet(command: string): string {
   return `[mcp_servers.mcp_jev]\ncommand = ${tomlString(command)}\n`;
 }
 
-export function hostSnippets(command: string, homeDir: string = os.homedir()): HostSnippet[] {
+export function hostSnippets(
+  command: string,
+  homeDir: string = os.homedir(),
+  options: HostWriteOptions = {},
+): HostSnippet[] {
+  const fxEnv = fxStdioEnv(command, homeDir, options.configDir);
   return SPECS.map((spec) => ({
     id: spec.id,
     title: spec.title,
     format: spec.format,
     paths: spec.paths(homeDir),
-    body: spec.format === "toml" ? tomlSnippet(command) : jsonSnippet(command),
+    body:
+      spec.format === "toml"
+        ? tomlSnippet(command)
+        : spec.jsonStyle === "fx"
+          ? fxJsonSnippet(command, fxEnv)
+          : jsonSnippet(command),
   }));
 }
 
-export function formatHostSnippets(command: string, homeDir: string = os.homedir()): string {
+export function formatHostSnippets(
+  command: string,
+  homeDir: string = os.homedir(),
+  options: HostWriteOptions = {},
+): string {
   const lines = [
     "Keyless host snippets. command = the mcp_jev wrapper. Never put TYPESAFE_API_KEY here.",
     "",
   ];
-  for (const snippet of hostSnippets(command, homeDir)) {
+  for (const snippet of hostSnippets(command, homeDir, options)) {
     lines.push(`=== ${snippet.title}  (${snippet.paths.join(" | ")}) ===`);
     lines.push(snippet.body.trimEnd());
     lines.push("");
@@ -198,7 +243,7 @@ export function writeHostConfigs(
   command: string,
   ids: HostId[],
   homeDir: string = os.homedir(),
-  options: { onlyIfPresent?: boolean } = {},
+  options: HostWriteOptions = {},
 ): WriteHostsResult {
   const written: string[] = [];
   const skipped: string[] = [];
@@ -226,6 +271,8 @@ export function writeHostConfigs(
       }
       if (spec.format === "toml") {
         mergeToml(target, command);
+      } else if (spec.jsonStyle === "fx") {
+        mergeFxJson(target, command, fxStdioEnv(command, homeDir, options.configDir));
       } else {
         mergeJson(target, command);
       }
@@ -250,11 +297,53 @@ function claudeDesktopPaths(home: string): string[] {
   return [path.join(home, ".config", "Claude", "claude_desktop_config.json")];
 }
 
+function fxMcpPath(home: string): string {
+  const fxHome = process.env.FX_HOME?.trim();
+  if (fxHome && path.resolve(home) === path.resolve(os.homedir())) {
+    return path.join(fxHome, "mcp.json");
+  }
+  return path.join(home, ".fx", "mcp.json");
+}
+
 function fileMentionsMcpJev(text: string): boolean {
   return /mcp_jev/.test(text);
 }
 
-function mergeJson(file: string, command: string): void {
+function fxServerEntry(command: string, env: Record<string, string>): Record<string, unknown> {
+  return {
+    type: "stdio",
+    command: [command],
+    env,
+  };
+}
+
+/**
+ * fx local MCP servers inherit only HOME, LOGNAME, PATH, SHELL, TERM, and USER.
+ * Pass the config dir so the wrapper can load ~/.mcp_jev/.env. Never pass the key.
+ */
+export function fxStdioEnv(
+  command: string,
+  homeDir: string = os.homedir(),
+  configDir?: string,
+): Record<string, string> {
+  return {
+    MCP_JEV_HOME: resolveFxConfigDir(command, homeDir, configDir),
+  };
+}
+
+function resolveFxConfigDir(command: string, homeDir: string, configDir?: string): string {
+  const explicit = configDir?.trim();
+  if (explicit) {
+    return explicit;
+  }
+  const binDir = path.dirname(command);
+  if (path.basename(binDir) === "bin") {
+    return path.dirname(binDir);
+  }
+  return path.join(homeDir, ".mcp_jev");
+}
+
+function readJsonObject(file: string): Record<string, unknown> {
   let current: Record<string, unknown> = {};
   if (fs.existsSync(file)) {
     const raw = fs.readFileSync(file, "utf8").trim();
@@ -266,13 +355,39 @@ function mergeJson(file: string, command: string): void {
       current = parsed as Record<string, unknown>;
     }
   }
-  const root =
-    current.mcpServers && typeof current.mcpServers === "object" && !Array.isArray(current.mcpServers)
-      ? (current.mcpServers as Record<string, unknown>)
-      : {};
+  return current;
+}
+
+function serversObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function mergeJson(file: string, command: string): void {
+  const current = readJsonObject(file);
+  const root = serversObject(current.mcpServers);
   current.mcpServers = {
     ...root,
     mcp_jev: { command },
+  };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(current, null, 2)}\n`, { encoding: "utf8" });
+}
+
+function mergeFxJson(file: string, command: string, env: Record<string, string>): void {
+  if (Object.prototype.hasOwnProperty.call(env, "TYPESAFE_API_KEY")) {
+    throw new Error("refusing to write TYPESAFE_API_KEY into fx mcp.json");
+  }
+  const current = readJsonObject(file);
+  const hasMcpServers = Object.prototype.hasOwnProperty.call(current, "mcpServers");
+  const hasLegacyMcp = Object.prototype.hasOwnProperty.call(current, "mcp");
+  if (hasMcpServers && hasLegacyMcp) {
+    throw new Error(`refusing to merge ${file}: both mcpServers and mcp are set`);
+  }
+  const rootKey = !hasMcpServers && hasLegacyMcp ? "mcp" : "mcpServers";
+  const root = serversObject(current[rootKey]);
+  current[rootKey] = {
+    ...root,
+    mcp_jev: fxServerEntry(command, env),
   };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(current, null, 2)}\n`, { encoding: "utf8" });

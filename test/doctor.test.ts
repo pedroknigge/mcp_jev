@@ -102,6 +102,47 @@ test("doctor CLI --json never echoes the key and exits 1 when not ready", () => 
   assert.equal(body.api_key_set, true);
 });
 
+test("hosts write merges keyless fx stdio JSON and doctor reports fx registered", () => {
+  const homeDir = tempDir("mcp-jev-write-fx-");
+  const configDir = path.join(homeDir, ".mcp_jev");
+  fs.mkdirSync(path.join(homeDir, ".fx"), { recursive: true });
+  fs.writeFileSync(
+    path.join(homeDir, ".fx", "mcp.json"),
+    JSON.stringify({ mcpServers: { other: { type: "stdio", command: ["npx", "-y", "demo"] } } }, null, 2),
+  );
+  const wrapper = path.join(configDir, "bin", "mcp_jev");
+  const result = writeHostConfigs(wrapper, ["fx"], homeDir, { configDir });
+  assert.ok(result.written.some((line) => line.startsWith("fx:")));
+  const fx = JSON.parse(fs.readFileSync(path.join(homeDir, ".fx", "mcp.json"), "utf8")) as {
+    mcpServers: Record<string, { type?: string; command: string | string[]; env?: Record<string, string> }>;
+  };
+  assert.deepEqual(fx.mcpServers.other.command, ["npx", "-y", "demo"]);
+  assert.equal(fx.mcpServers.mcp_jev.type, "stdio");
+  assert.deepEqual(fx.mcpServers.mcp_jev.command, [wrapper]);
+  assert.equal(fx.mcpServers.mcp_jev.env?.MCP_JEV_HOME, configDir);
+  const raw = fs.readFileSync(path.join(homeDir, ".fx", "mcp.json"), "utf8");
+  assert.ok(!raw.toLowerCase().includes("typesafe"));
+
+  const again = writeHostConfigs(wrapper, ["fx"], homeDir, { configDir });
+  assert.ok(again.skipped.some((line) => line.startsWith("fx: already registered")));
+
+  writeHomeRecord(root, configDir);
+  writeUserEnv({ TYPESAFE_API_KEY: "sk-fx-hidden" }, configDir);
+  fs.mkdirSync(path.join(configDir, "bin"), { recursive: true });
+  fs.writeFileSync(wrapper, "#!/bin/sh\n", { mode: 0o755 });
+  const report = runDoctor({
+    env: { MCP_JEV_HOME: configDir },
+    userConfigDir: configDir,
+    repoHome: root,
+    homeDir,
+    detectHosts: true,
+  });
+  const fxHost = report.hosts?.find((host) => host.id === "fx");
+  assert.equal(fxHost?.registered, true);
+  assert.ok(!JSON.stringify(report).includes("sk-fx-hidden"));
+  assert.match(formatDoctorReport(report), /fx: registered/);
+});
+
 test("hosts write merges keyless JSON and TOML without a key", () => {
   const homeDir = tempDir("mcp-jev-write-hosts-");
   fs.mkdirSync(path.join(homeDir, ".cursor"), { recursive: true });

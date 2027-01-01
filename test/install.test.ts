@@ -119,6 +119,49 @@ test("install.sh refreshes skill once into ~/.agents/skills/mcp_jev and does not
   assert.equal(fs.existsSync(path.join(dest, "mcp_jev")), false, "second refresh must not nest");
 });
 
+test("install.sh MCP_JEV_WRITE_HOSTS=fx merges keyless ~/.fx/mcp.json and keeps other servers", () => {
+  const home = tempDir("mcp-jev-install-fx-");
+  const configDir = path.join(home, ".mcp_jev");
+  const dist = path.join(root, "dist", "index.js");
+  if (!fs.existsSync(dist)) {
+    const built = spawnSync("npm", ["run", "build"], { cwd: root, encoding: "utf8" });
+    assert.equal(built.status, 0, built.stderr);
+  }
+  fs.mkdirSync(path.join(home, ".fx"), { recursive: true });
+  fs.writeFileSync(
+    path.join(home, ".fx", "mcp.json"),
+    JSON.stringify({ mcpServers: { other: { type: "stdio", command: ["echo"] } } }, null, 2),
+  );
+  const result = spawnSync("bash", [path.join(root, "scripts/install.sh")], {
+    cwd: root,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      HOME: home,
+      MCP_JEV_HOME: configDir,
+      MCP_JEV_CHECKOUT: root,
+      MCP_JEV_INSTALL_SKIP_GIT: "1",
+      MCP_JEV_INSTALL_SKIP_BUILD: "1",
+      MCP_JEV_WRITE_HOSTS: "fx",
+      TYPESAFE_API_KEY: "sk-install-fx-secret",
+    },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(!result.stdout.includes("sk-install-fx-secret"));
+  assert.match(result.stdout, /=== fx/);
+  const written = JSON.parse(fs.readFileSync(path.join(home, ".fx", "mcp.json"), "utf8")) as {
+    mcpServers: Record<string, { type?: string; command: string | string[]; env?: Record<string, string> }>;
+  };
+  assert.deepEqual(written.mcpServers.other.command, ["echo"]);
+  assert.equal(written.mcpServers.mcp_jev.type, "stdio");
+  assert.deepEqual(written.mcpServers.mcp_jev.command, [path.join(configDir, "bin", "mcp_jev")]);
+  assert.equal(written.mcpServers.mcp_jev.env?.MCP_JEV_HOME, configDir);
+  assert.equal(written.mcpServers.mcp_jev.env?.TYPESAFE_API_KEY, undefined);
+  const raw = fs.readFileSync(path.join(home, ".fx", "mcp.json"), "utf8");
+  assert.ok(!raw.includes("sk-install-fx-secret"));
+  assert.ok(!raw.toLowerCase().includes("typesafe_api_key"));
+});
+
 test("refresh-skill.sh refuses to copy into the in-repo skill source", () => {
   const result = spawnSync(
     "bash",

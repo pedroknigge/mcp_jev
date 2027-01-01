@@ -4,6 +4,9 @@
 
 Skill: [`skills/mcp_jev/SKILL.md`](../skills/mcp_jev/SKILL.md)
 
+**Say this to your agent:**  
+Install and configure mcp_jev from https://github.com/pedroknigge/mcp_jev using the install script and skill. Then run doctor, ping, and list_packs.
+
 ## Easiest path
 
 1. `git clone https://github.com/pedroknigge/mcp_jev.git ~/mcp_jev && ~/mcp_jev/scripts/install.sh`  
@@ -79,6 +82,37 @@ command = "/Users/YOU/.mcp_jev/bin/mcp_jev"
 
 `~/.gemini/config/mcp_config.json` or `.agents/mcp_config.json`. Generic JSON, wrapper `command`. [IDE MCP docs](https://www.antigravity.google/docs/ide/mcp/).
 
+## fx
+
+macOS / Linux. Profile: `~/.fx/mcp.json` (`FX_HOME` replaces `~/.fx`). Project `.mcp.json` needs `/trust` or `/mcp approve`; prefer the profile file.
+
+fx stdio wants `"type": "stdio"` and `"command"` as an **array**. Local servers inherit only `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, and `USER`. Pass `MCP_JEV_HOME` in `env` so the wrapper finds `~/.mcp_jev/.env`. Do not put `TYPESAFE_API_KEY` in this file.
+
+```json
+{
+  "mcpServers": {
+    "mcp_jev": {
+      "type": "stdio",
+      "command": ["/Users/YOU/.mcp_jev/bin/mcp_jev"],
+      "env": {
+        "MCP_JEV_HOME": "/Users/YOU/.mcp_jev"
+      }
+    }
+  }
+}
+```
+
+```bash
+# macOS / Linux
+fx mcp add --global mcp_jev --env MCP_JEV_HOME="$HOME/.mcp_jev" -- "$HOME/.mcp_jev/bin/mcp_jev"
+# or merge without clobbering other servers:
+mcp_jev hosts write fx
+fx mcp list
+fx mcp show mcp_jev
+```
+
+Skill path fx already reads: `~/.agents/skills/mcp_jev` (refreshed once by `install.sh`). [fx MCP](https://fx.sh/docs/capabilities/mcp) · [stdio fields](https://fx.sh/docs/capabilities/mcp/protocol#stdio-configuration-details).
+
 ## Windsurf / Cline / Continue / Zed
 
 Same wrapper command. Zed: `context_servers` in `~/.config/zed/settings.json`. Continue: `.continue/mcpServers/mcp_jev.yaml` with `command: /Users/YOU/.mcp_jev/bin/mcp_jev`. Cline: MCP Servers → Configure. Windsurf: `~/.codeium/windsurf/mcp_config.json`.
@@ -92,9 +126,6 @@ npx skills add pedroknigge/mcp_jev --skill mcp_jev
 ```
 
 Do not also copy the skill folder (nests `mcp_jev/mcp_jev`).
-
-**Say this to your agent:**  
-Install and configure mcp_jev from https://github.com/pedroknigge/mcp_jev using the install script and skill.
 
 ## Verify
 

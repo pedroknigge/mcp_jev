@@ -40,7 +40,7 @@ Usage:
   mcp_jev dogfood --json      Same, print machine report (never includes the key)
   mcp_jev dogfood --skip-live Skip TypeSafe even if a key is set
   mcp_jev dogfood --urlcheck-base URL [--out DIR]
-  mcp_jev hosts print         Keyless snippets for Cursor/Claude/Codex/Grok/Antigravity
+  mcp_jev hosts print         Keyless snippets for Cursor/Claude/Codex/Grok/Antigravity/fx
   mcp_jev hosts write [ids]   Merge snippets into host configs (all or comma list)
   mcp_jev scan <path>         code_audit Pass 1 over a repo (signals-only, parallel)
   mcp_jev scan <path> --dry-run
@@ -251,7 +251,7 @@ export async function runCli(argv: string[]): Promise<void> {
   if (cmd === "hosts") {
     const command = resolvedWrapper(configDir);
     if (sub === "print" || !sub) {
-      console.log(formatHostSnippets(command, os.homedir()).trimEnd());
+      console.log(formatHostSnippets(command, os.homedir(), { configDir }).trimEnd());
       return;
     }
     if (sub === "write") {
@@ -263,7 +263,7 @@ export async function runCli(argv: string[]): Promise<void> {
         process.exitCode = 1;
         return;
       }
-      const result = writeHostConfigs(command, ids, os.homedir());
+      const result = writeHostConfigs(command, ids, os.homedir(), { configDir });
       console.log(JSON.stringify({ command, ...result }, null, 2));
       if (result.errors.length > 0) {
         process.exitCode = 1;

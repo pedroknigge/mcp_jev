@@ -2,6 +2,9 @@
 
 **Source of truth:** [https://github.com/pedroknigge/mcp_jev](https://github.com/pedroknigge/mcp_jev)
 
+**Say this to your agent:**  
+Install and configure mcp_jev from https://github.com/pedroknigge/mcp_jev using the install script and skill. Then run doctor, ping, and list_packs.
+
 Happy path: `scripts/install.sh` / `install.ps1` → key once in `~/.mcp_jev/.env` → paste **keyless** snippets (or `mcp_jev hosts write`) → `mcp_jev doctor` → restart → `ping`.
 
 Non-interactive without a key writes `~/.mcp_jev/NOT_READY` and exits non-zero.
@@ -56,6 +59,29 @@ command = "/Users/YOU/.mcp_jev/bin/mcp_jev"
 ## Antigravity
 
 `~/.gemini/config/mcp_config.json` or `.agents/mcp_config.json` — generic JSON.
+
+## fx
+
+macOS / Linux. `~/.fx/mcp.json` under `mcpServers`. Documented stdio form (`command` array). Pass `MCP_JEV_HOME` in `env` because fx local servers inherit few variables. Never put the TypeSafe key here.
+
+```json
+{
+  "mcpServers": {
+    "mcp_jev": {
+      "type": "stdio",
+      "command": ["/Users/YOU/.mcp_jev/bin/mcp_jev"],
+      "env": {
+        "MCP_JEV_HOME": "/Users/YOU/.mcp_jev"
+      }
+    }
+  }
+}
+```
+
+```bash
+fx mcp add --global mcp_jev --env MCP_JEV_HOME="$HOME/.mcp_jev" -- "$HOME/.mcp_jev/bin/mcp_jev"
+mcp_jev hosts write fx
+```
 
 Print/merge: `mcp_jev hosts print` · `mcp_jev hosts write all` · `MCP_JEV_WRITE_HOSTS=all`.
 

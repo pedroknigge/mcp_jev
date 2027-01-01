@@ -48,6 +48,50 @@ test("help lists doctor, dogfood, scan, urlcheck, smoke, and help", () => {
   assert.match(result.stdout, /mcp_jev urlcheck/);
   assert.match(result.stdout, /mcp_jev smoke/);
   assert.match(result.stdout, /mcp_jev help/);
+  assert.match(result.stdout, /Antigravity\/fx/);
+});
+
+test("hosts print includes fx stdio command array and MCP_JEV_HOME, never the key", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-jev-cli-fx-print-"));
+  const configDir = path.join(home, ".mcp_jev");
+  const printed = runConfig(["hosts", "print"], {
+    HOME: home,
+    MCP_JEV_HOME: configDir,
+    TYPESAFE_API_KEY: "sk-cli-fx-secret",
+  });
+  assert.equal(printed.status, 0, printed.stderr);
+  assert.match(printed.stdout, /=== fx/);
+  assert.match(printed.stdout, /"type": "stdio"/);
+  assert.match(printed.stdout, /"command": \[/);
+  assert.match(printed.stdout, /"MCP_JEV_HOME":/);
+  assert.ok(!printed.stdout.includes("sk-cli-fx-secret"));
+  assert.doesNotMatch(printed.stdout, /"TYPESAFE_API_KEY"/);
+});
+
+test("hosts write fx merges ~/.fx/mcp.json without the key", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-jev-cli-fx-write-"));
+  const configDir = path.join(home, ".mcp_jev");
+  fs.mkdirSync(path.join(home, ".fx"), { recursive: true });
+  fs.writeFileSync(
+    path.join(home, ".fx", "mcp.json"),
+    JSON.stringify({ mcpServers: { keep: { type: "http", url: "https://example.test/mcp" } } }, null, 2),
+  );
+  const written = runConfig(["hosts", "write", "fx"], {
+    HOME: home,
+    MCP_JEV_HOME: configDir,
+    TYPESAFE_API_KEY: "sk-cli-fx-write",
+  });
+  assert.equal(written.status, 0, written.stdout + written.stderr);
+  const body = JSON.parse(fs.readFileSync(path.join(home, ".fx", "mcp.json"), "utf8")) as {
+    mcpServers: Record<string, { url?: string; type?: string; command?: string[]; env?: Record<string, string> }>;
+  };
+  assert.equal(body.mcpServers.keep.url, "https://example.test/mcp");
+  assert.equal(body.mcpServers.mcp_jev.type, "stdio");
+  assert.ok(Array.isArray(body.mcpServers.mcp_jev.command));
+  assert.equal(body.mcpServers.mcp_jev.env?.MCP_JEV_HOME, configDir);
+  const raw = fs.readFileSync(path.join(home, ".fx", "mcp.json"), "utf8");
+  assert.ok(!raw.includes("sk-cli-fx-write"));
+  assert.ok(!written.stdout.includes("sk-cli-fx-write"));
 });
 
 test("smoke CLI via index.ts prints ok and does not call TypeSafe", () => {
