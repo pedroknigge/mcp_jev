@@ -81,11 +81,11 @@ $HOME\mcp_jev\scripts\install.ps1
 
 Already cloned? Run `./scripts/install.sh` from that checkout. `MCP_JEV_HOME` overrides the **config dir** (`~/.mcp_jev`). Optional `MCP_JEV_CHECKOUT` overrides the git checkout.
 
-The script: clones or pulls → `npm install && npm run build` → writes `~/.mcp_jev/bin/mcp_jev` → stores `TYPESAFE_API_KEY` **once** in `~/.mcp_jev/.env` (chmod 600) → prints **keyless** snippets for Cursor, Claude Desktop, Claude Code, Codex, Grok, and Antigravity.
+The script: clones or pulls → `npm install && npm run build` → writes `~/.mcp_jev/bin/mcp_jev` → stores `TYPESAFE_API_KEY` **once** in `~/.mcp_jev/.env` (chmod 600) → prints **keyless** snippets for Cursor, Claude Desktop, Claude Code, Codex, Grok, Antigravity, and fx.
 
 Non-interactive and no key → writes `~/.mcp_jev/NOT_READY`, prints a loud next step, **exits non-zero**. `mcp_jev doctor` fails until `mcp_jev config set-key`. Do not treat a missing key as a successful install.
 
-Optional host write: `MCP_JEV_WRITE_HOSTS=all ./scripts/install.sh` (or `cursor,claude_desktop,claude_code,codex,grok,antigravity`). Merge is additive; existing servers stay.
+Optional host write: `MCP_JEV_WRITE_HOSTS=all ./scripts/install.sh` (or `cursor,claude_desktop,claude_code,codex,grok,antigravity,fx`). Merge is additive; existing servers stay.
 
 Paste this **keyless** block (the script prints your real wrapper path):
 
@@ -499,6 +499,30 @@ Or `codex mcp add mcp_jev -- /Users/YOU/.mcp_jev/bin/mcp_jev`.
 ### Antigravity
 
 `~/.gemini/config/mcp_config.json` or `.agents/mcp_config.json` — generic JSON, `command` = wrapper.
+
+### fx
+
+Profile file: `~/.fx/mcp.json` (`FX_HOME` replaces `~/.fx`). Use the documented stdio form: `"type": "stdio"` and a `command` **array**. fx local servers inherit only `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, and `USER`, so pass `MCP_JEV_HOME` in `env`. The wrapper loads the TypeSafe key from that config dir. Keep the key out of `mcp.json`.
+
+```json
+{
+  "mcpServers": {
+    "mcp_jev": {
+      "type": "stdio",
+      "command": ["/Users/YOU/.mcp_jev/bin/mcp_jev"],
+      "env": {
+        "MCP_JEV_HOME": "/Users/YOU/.mcp_jev"
+      }
+    }
+  }
+}
+```
+
+```bash
+fx mcp add --global mcp_jev --env MCP_JEV_HOME="$HOME/.mcp_jev" -- "$HOME/.mcp_jev/bin/mcp_jev"
+```
+
+Or merge with `mcp_jev hosts write fx`. Then `fx mcp list` and `fx mcp show mcp_jev`. Skill: `install.sh` already refreshes `~/.agents/skills/mcp_jev`, which fx reads. Docs: [fx MCP](https://fx.sh/docs/capabilities/mcp).
 
 ### Other JSON / TOML hosts
 

@@ -147,6 +147,8 @@ if [[ -f "$REPO_HOME/dist/index.js" ]]; then
 else
   say "=== Cursor  (~/.cursor/mcp.json) ==="
   say "{ \"mcpServers\": { \"mcp_jev\": { \"command\": \"$WRAPPER\" } } }"
+  say "=== fx  (~/.fx/mcp.json) ==="
+  say "{ \"mcpServers\": { \"mcp_jev\": { \"type\": \"stdio\", \"command\": [\"$WRAPPER\"], \"env\": { \"MCP_JEV_HOME\": \"$CONFIG_DIR\" } } } }"
 fi
 
 if [[ -n "${MCP_JEV_WRITE_HOSTS:-}" ]]; then
@@ -165,7 +167,7 @@ elif [[ -t 0 ]]; then
 else
   say ""
   say "Non-interactive: host files were not modified."
-  say "Merge the snippets above, or re-run with MCP_JEV_WRITE_HOSTS=all (or cursor,claude_desktop,claude_code,codex,grok,antigravity)."
+  say "Merge the snippets above, or re-run with MCP_JEV_WRITE_HOSTS=all (or cursor,claude_desktop,claude_code,codex,grok,antigravity,fx)."
 fi
 
 if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/refresh-skill.sh" ]]; then

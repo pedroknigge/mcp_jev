@@ -6,8 +6,8 @@ description: >
   mcp_jev, Jev, TypeSafe, install/update this MCP, doctor, dogfood, PR audit, review
   diff, code audit, verify gap, boundary check, live URL check, localhost
   urlcheck, file audit, i18n / hardcoded UI copy, intent routing, locale/country, computer-use /
-  GUI / browser / mobile harness, model router, Cursor, Claude, Codex, Grok, or
-  Antigravity. If tools
+  GUI / browser / mobile harness, model router, Cursor, Claude, Codex, Grok,
+  Antigravity, or fx. If tools
   are absent, run scripts/install.sh from https://github.com/pedroknigge/mcp_jev.
   Always list_packs. Packs are shortcuts: if one fits exactly, describe_pack →
   run_pack. If no pack fits: run_questions with closed state + typed
@@ -23,6 +23,9 @@ description: >
 **Latest install/config source of truth:** [https://github.com/pedroknigge/mcp_jev](https://github.com/pedroknigge/mcp_jev) (README + `scripts/`). TypeSafe API docs: [https://docs.typesafe.ai/llms.txt](https://docs.typesafe.ai/llms.txt). Host extras: [`references/install.md`](references/install.md). **Exact pack ids, state fields, and question ids:** [`references/pack-catalog.md`](references/pack-catalog.md) (generated from `src/packs/`; `npm test` fails if it drifts). **No pack fits (custom Choice / Noul / Score):** [`docs/CUSTOM_JUDGMENTS.md`](../../docs/CUSTOM_JUDGMENTS.md). **Blind dogfood (invent questions before the pack list):** [`docs/DOGFOOD.md`](../../docs/DOGFOOD.md).
 
 ## First-run script
+
+**Say this to your agent:**  
+Install and configure mcp_jev from https://github.com/pedroknigge/mcp_jev using the install script and skill. Then run doctor, ping, and list_packs.
 
 Do this in order. Do not skip `doctor`.
 
@@ -77,10 +80,6 @@ npx skills add pedroknigge/mcp_jev --skill mcp_jev
 ```
 
 Do **not** also copy the skill folder. Description always starts with `VERSION — ` (from `package.json`).
-
-### Say this to your agent
-
-> Install and configure mcp_jev from https://github.com/pedroknigge/mcp_jev using the install script and skill. Then run doctor, ping, and list_packs.
 
 ## When to use mcp_jev
 
@@ -550,6 +549,26 @@ Keyless `command` is always `~/.mcp_jev/bin/mcp_jev` (Windows: `mcp_jev.cmd`).
 | Codex | `~/.codex/config.toml` | TOML `[mcp_servers.mcp_jev]` |
 | Grok | `~/.grok/config.toml` | TOML |
 | Antigravity | `~/.gemini/config/mcp_config.json` or `.agents/mcp_config.json` | JSON |
+| fx | `~/.fx/mcp.json` | JSON `mcpServers`, stdio `command` array + `env.MCP_JEV_HOME` |
+
+Per-platform host commands (after the install script):
+
+```bash
+# Cursor / Claude Desktop / Antigravity: paste the printed JSON, or:
+mcp_jev hosts write cursor,claude_desktop,antigravity
+
+# Claude Code
+claude mcp add --scope user --transport stdio mcp_jev -- "$HOME/.mcp_jev/bin/mcp_jev"
+
+# Codex / Grok
+# merge ~/.codex/config.toml or ~/.grok/config.toml [mcp_servers.mcp_jev]
+codex mcp add mcp_jev -- ~/.mcp_jev/bin/mcp_jev
+grok mcp add mcp_jev -- ~/.mcp_jev/bin/mcp_jev
+
+# fx (macOS / Linux): command array, MCP_JEV_HOME in env, never the API key
+mcp_jev hosts write fx
+fx mcp add --global mcp_jev --env MCP_JEV_HOME="$HOME/.mcp_jev" -- "$HOME/.mcp_jev/bin/mcp_jev"
+```
 
 `mcp_jev hosts print` · `mcp_jev hosts write all` · `MCP_JEV_WRITE_HOSTS=all ./scripts/install.sh`. `doctor` reports whether those files exist and whether `mcp_jev` is registered (informational).
 
@@ -563,8 +582,8 @@ No-args starts the stdio MCP server. Commands (never print the TypeSafe key):
 | `mcp_jev doctor` | Checkout, dist, wrapper, `api_key_set` (boolean), `NOT_READY` absent. Host files are informational. Exit 1 if not ready. |
 | `mcp_jev doctor --json` | Same report as JSON (`ok`, `ready`, `checks[]` ids: `checkout`, `dist`, `wrapper`, `api_key`, `not_ready_marker`; optional `hosts[]`) |
 | `mcp_jev dogfood` | **Canonical local self-test.** Doctor + offline pack list + Blind Wind-Tunnel (`run_questions`) + optional stock pack / urlcheck. Writes `~/.mcp_jev/dogfood/latest.json` + `latest.md` (history last 10). `--json`, `--skip-live`, `--urlcheck-base URL`, `--out DIR`. Exit 0 if install ok and (no key / `--skip-live` → skipped live) or live succeeded without invent-fail. Also `node dist/cli.js dogfood`. |
-| `mcp_jev hosts print` | Keyless snippets for Cursor, Claude Desktop, Claude Code, Codex, Grok, Antigravity |
-| `mcp_jev hosts write [ids]` | Merge snippets (`all` or comma list: `cursor,claude_desktop,claude_code,codex,grok,antigravity`) |
+| `mcp_jev hosts print` | Keyless snippets for Cursor, Claude Desktop, Claude Code, Codex, Grok, Antigravity, fx |
+| `mcp_jev hosts write [ids]` | Merge snippets (`all` or comma list: `cursor,claude_desktop,claude_code,codex,grok,antigravity,fx`) |
 | `mcp_jev config set-key` | Interactive store of `TYPESAFE_API_KEY` in `~/.mcp_jev/.env` (chmod 600) |
 | `mcp_jev config set-key KEY` | Same, non-interactive |
 | `mcp_jev config status` | Paths + `api_key_set` / `api_key_source` (never the secret) |
@@ -576,7 +595,7 @@ No-args starts the stdio MCP server. Commands (never print the TypeSafe key):
 
 ## Key is installed once
 
-Configure the TypeSafe key **once** during MCP install (`install.sh` prompt or `mcp_jev config set-key`). Any agent that attaches this MCP reuses it. Do not embed the key in Cursor/Claude/Codex/Grok entries. `ping.api_key_set` / `api_key_source` (`user_store` \| `env` \| `none`) never include the secret. The store at `~/.mcp_jev/.env` (override: `MCP_JEV_HOME`) wins; process env is fallback only.
+Configure the TypeSafe key **once** during MCP install (`install.sh` prompt or `mcp_jev config set-key`). Any agent that attaches this MCP reuses it. Do not embed the key in Cursor/Claude/Codex/Grok/fx entries. `ping.api_key_set` / `api_key_source` (`user_store` \| `env` \| `none`) never include the secret. The store at `~/.mcp_jev/.env` (override: `MCP_JEV_HOME`) wins; process env is fallback only.
 
 ## Verify
 
